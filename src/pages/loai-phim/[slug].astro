@@ -1,0 +1,207 @@
+---
+export const prerender = true;
+
+import BaseLayout from "../../layouts/Layout.astro";
+import Header from "../../components/Header";
+import CategoryMovies from "../../components/MovieType/MovieType";
+import TopMovies from "../../components/TodayMovies";
+
+export async function getStaticPaths() {
+  return [
+    { params: { slug: "phim-le" } },
+    { params: { slug: "phim-bo" } },
+    { params: { slug: "hoat-hinh" } },
+    { params: { slug: "phim-chieu-rap" } },
+  ];
+}
+
+const slug = Astro.params.slug;
+const initialPage = 1;
+const limit = 60;
+const BASE_URL = "https://phimapi.com";
+const API_URL = `${BASE_URL}/v1/api/danh-sach/${slug}?page=${initialPage}&limit=${limit}&sort_field=_id&sort_type=dsc`;
+const TOP_URL = `${BASE_URL}/v1/api/danh-sach/phim-bo?page=1&sort_field=_id&sort_type=dsc&limit=10`;
+
+const fetchJson = async (url: string) => {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      console.error(`Error fetching API: ${url} - Status: ${res.status}`);
+      throw new Error(`Lỗi khi fetch API: ${url}`);
+    }
+    return await res.json();
+  } catch (err) {
+    console.error(`Fetch error for ${url}:`, err);
+    return null;
+  }
+};
+
+// Fetch data concurrently for better performance
+const [categoryResponse, topResponse] = await Promise.all([
+  fetchJson(API_URL),
+  fetchJson(TOP_URL),
+]);
+
+const categoryData = categoryResponse?.data;
+const topmovies = topResponse?.data?.items || [];
+
+// Handle cases where primary category data is missing
+if (!categoryData) {
+  return new Response(
+    "Không thể lấy dữ liệu loại phim. Vui lòng thử lại sau.",
+    {
+      status: 500,
+    }
+  );
+}
+
+// Map slugs to more readable names for display and SEO
+const slugToDisplayName: Record<string, string> = {
+  "phim-le": "Phim Lẻ",
+  "phim-bo": "Phim Bộ",
+  "hoat-hinh": "Phim Hoạt Hình",
+  "phim-chieu-rap": "Phim Chiếu Rạp",
+};
+
+const currentCategoryName =
+  slugToDisplayName[slug] || categoryData.titlePage || slug; // Prefer mapped name, then API title, then slug itself
+const siteUrl = "https://phimmoii.top";
+const currentUrl = `${siteUrl}/loai-phim/${slug}`;
+const titleTag = `${currentCategoryName} Mới Nhất | Phimmoi | Xem Phim Online Miễn Phí | Phim Mới HD`;
+const seoDescription = `Khám phá kho ${currentCategoryName.toLowerCase()} mới nhất tại Phimmoi, hơn 10.000+ phim được chọn lọc với phụ đề Vietsub, thuyết minh, chất lượng FullHD. Xem phim online miễn phí, cập nhật liên tục!`;
+const ogImage = categoryData?.items?.[0]?.thumb_url || `${siteUrl}/logo.svg`;
+
+// Consolidated Schema.org data
+const schemaData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "@id": `${currentUrl}#breadcrumb`,
+      itemListElement: [
+        {
+          "@type": "ListItem",
+          position: 1,
+          name: "Trang chủ",
+          item: siteUrl,
+        },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: currentCategoryName,
+          item: currentUrl,
+        },
+      ],
+    },
+    {
+      "@type": "CollectionPage",
+      "@id": currentUrl,
+      url: currentUrl,
+      name: titleTag,
+      description: seoDescription,
+      isPartOf: {
+        "@id": `${siteUrl}#website`,
+      },
+      breadcrumb: {
+        "@id": `${currentUrl}#breadcrumb`,
+      },
+      primaryImageOfPage: {
+        "@id": `${currentUrl}#primaryimage`,
+      },
+      image: {
+        "@id": `${currentUrl}#primaryimage`,
+      },
+      inLanguage: "vi",
+    },
+    {
+      "@type": "ImageObject",
+      "@id": `${currentUrl}#primaryimage`,
+      url: ogImage,
+      contentUrl: ogImage,
+      inLanguage: "vi",
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}#website`,
+      url: siteUrl,
+      name: "Motphim",
+      description: "Xem Phim Vietsub HD tại Motphim",
+      publisher: {
+        "@id": `${siteUrl}#organization`,
+      },
+      potentialAction: {
+        "@type": "SearchAction",
+        target: `${siteUrl}/tim-kiem?q={search_term_string}`,
+        "query-input": "required name=search_term_string",
+      },
+      inLanguage: "vi",
+    },
+    {
+      "@type": "Organization",
+      "@id": `${siteUrl}#organization`,
+      name: "Motphim",
+      url: siteUrl,
+      logo: {
+        "@type": "ImageObject",
+        "@id": `${siteUrl}#/schema/logo/image/`,
+        url: `${siteUrl}/logo.svg`,
+        contentUrl: `${siteUrl}/logo.svg`,
+        caption: "Motphim",
+        inLanguage: "vi",
+      },
+    },
+  ],
+};
+---
+
+<BaseLayout>
+  <Fragment slot="head">
+    <title>{titleTag}</title>
+    <meta name="description" content={seoDescription} />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href={currentUrl} />
+
+    {/* Open Graph Tags */}
+    <meta property="og:title" content={titleTag} />
+    <meta property="og:description" content={seoDescription} />
+    <meta property="og:url" content={currentUrl} />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="vi_VN" />
+    <meta property="og:site_name" content="Motphim" />
+    <meta property="og:image" content={ogImage} />
+
+    {/* Twitter Card Tags */}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={titleTag} />
+    <meta name="twitter:description" content={seoDescription} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+
+    <script type="application/ld+json" set:html={JSON.stringify(schemaData)} />
+  </Fragment>
+
+  <div class="bg-[#191B24]">
+    <Header client:load />
+
+    <main
+      id="main-content"
+      class="container mx-auto p-4 lg:px-8 lg:flex lg:gap-10 lg:py-20"
+    >
+      <div class="w-full lg:flex-[7] flex flex-col gap-6">
+        <CategoryMovies
+          initialData={categoryData}
+          initialSlug={slug}
+          baseUrl={BASE_URL}
+          initialLimit={limit}
+          tittle={currentCategoryName}
+          client:load
+        />
+      </div>
+
+      <div class="w-full lg:flex-[3] lg:mt-0 mt-4">
+        <TopMovies movies={topmovies} />
+      </div>
+    </main>
+  </div>
+</BaseLayout>
